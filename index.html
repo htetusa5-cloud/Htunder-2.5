@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HT Under 2.5 Desk</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --bad: #b91c1c;
+      --bad-soft: #fee2e2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { font-weight: 700; font-size: 16px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, input, select {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      background: var(--card);
+      color: var(--ink);
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .dot { width: 9px; height: 9px; border-radius: 99px; display: inline-block; background: #dc2626; }
+    .dot.ok { background: #16a34a; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .kpi { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .badge.ok { background: var(--accent-soft); color: var(--accent); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.bad { background: var(--bad-soft); color: var(--bad); }
+    .match {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid var(--line);
+    }
+    .match:first-child { border-top: 0; padding-top: 0; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border-radius: 14px;
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <span class="brand">HT Under 2.5 Desk</span>
+      <span id="apiDot" class="dot" title="API Key Status"></span>
+    </div>
+    <div class="row">
+      <button type="button" onclick="openApiModal()">API</button>
+      <button type="button" class="primary" onclick="fetchLive()">Fetch Live</button>
+      <button type="button" onclick="loadDemo()">Load Demo</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="tabs">
+      <button type="button" id="tab-signal" class="tab active" onclick="switchTab('signal')">HT Signal</button>
+      <button type="button" id="tab-live" class="tab" onclick="switchTab('live')">All Live</button>
+      <button type="button" id="tab-tracker" class="tab" onclick="switchTab('tracker')">Tracker</button>
+    </div>
+
+    <section class="grid">
+      <div class="card">
+        <div class="muted">Bankroll</div>
+        <div class="kpi" id="kpiBankroll">1000</div>
+      </div>
+      <div class="card">
+        <div class="muted">Win Rate</div>
+        <div class="kpi" id="kpiWinRate">0%</div>
+      </div>
+      <div class="card">
+        <div class="muted">Net P/L</div>
+        <div class="kpi" id="kpiPnl">0.00</div>
+      </div>
+    </section>
+
+    <section id="view-signal" class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <div>
+          <strong>Strict HT Signal (1-0 / 0-1 + 2.5)</strong>
+          <div class="muted">Only HT finished, elapsed 45–55, HT score = current score</div>
+        </div>
+        <span id="statusMsg" class="muted">Ready</span>
+      </div>
+      <div id="signalList"></div>
+    </section>
+
+    <section id="view-live" class="card hidden">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <strong>All Live Fixtures & Scores</strong>
+        <div class="row">
+          <select id="liveFilter" onchange="renderLive()">
+            <option value="all">All</option>
+            <option value="HT">HT Only</option>
+            <option value="1H">1H Only</option>
+            <option value="2H">2H Only</option>
+          </select>
+          <input id="liveSearch" placeholder="Search team/league" oninput="renderLive()" />
+        </div>
+      </div>
+      <div id="liveList"></div>
+    </section>
+
+    <section id="view-tracker" class="card hidden">
+      <strong>Manual / Tracked Bets</strong>
+      <div class="row" style="margin:10px 0;">
+        <input id="tMatch" placeholder="Home vs Away" />
+        <input id="tHt" placeholder="HT (1-0)" style="width:90px;" />
+        <input id="tOdd" type="number" step="0.01" placeholder="Odd" style="width:90px;" />
+        <input id="tStake" type="number" step="0.01" placeholder="Stake" style="width:95px;" />
+        <button type="button" onclick="setStakePct(0.01)">1%</button>
+        <button type="button" onclick="setStakePct(0.02)">2%</button>
+        <button type="button" class="primary" onclick="addBet()">Add Bet</button>
+      </div>
+      <div id="trackerList"></div>
+    </section>
+  </main>
+
+  <div id="apiModal" class="modal-backdrop" onclick="if(event.target===this)closeApiModal()">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;">
+        <strong>API-Football Settings</strong>
+        <button type="button" onclick="closeApiModal()">x</button>
+      </div>
+      <label class="muted">API Key (x-apisports-key)</label>
+      <input id="apiKeyInput" placeholder="Paste API key" />
+      <label class="muted">Optional CORS Proxy prefix (e.g. https://corsproxy.io/?)</label>
+      <input id="proxyInput" placeholder="Optional proxy" />
+      <label class="muted">Bankroll</label>
+      <input id="bankrollInput" type="number" step="1" />
+      <div class="row" style="justify-content:flex-end; margin-top:6px;">
+        <button type="button" onclick="closeApiModal()">Cancel</button>
+        <button type="button" class="primary" onclick="saveApiSettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ht_u25_desk_v1';
+    const DEMO_FIXTURES = [
+      { fixture: { id: 101, status: { short: 'HT' }, elapsed: 46 }, league: { name: 'Premier League' }, teams: { home: { name: 'Arsenal' }, away: { name: 'Fulham' } }, goals: { home: 1, away: 0 }, score: { halftime: { home: 1, away: 0 } }, line: 2.5, underOdd: 1.88 },
+      { fixture: { id: 102, status: { short: '1H' }, elapsed: 38 }, league: { name: 'La Liga' }, teams: { home: { name: 'Getafe' }, away: { name: 'Valencia' } }, goals: { home: 0, away: 1 }, score: { halftime: { home: 0, away: 1 } }, line: 2.5, underOdd: 1.92 },
+      { fixture: { id: 103, status: { short: 'HT' }, elapsed: 47 }, league: { name: 'Serie A' }, teams: { home: { name: 'Torino' }, away: { name: 'Empoli' } }, goals: { home: 0, away: 1 }, score: { halftime: { home: 0, away: 1 } }, line: 2.5, underOdd: 1.82 },
+      { fixture: { id: 104, status: { short: '2H' }, elapsed: 64 }, league: { name: 'J1 League' }, teams: { home: { name: 'Gamba' }, away: { name: 'Kobe' } }, goals: { home: 1, away: 1 }, score: { halftime: { home: 1, away: 0 } }, line: 2.5, underOdd: 2.05 }
+    ];
+
+    let state = loadState();
+    let liveFixtures = [];
+
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return {
+          apiKey: raw.apiKey || '',
+          proxy: raw.proxy || '',
+          bankroll: Number(raw.bankroll) || 1000,
+          bets: Array.isArray(raw.bets) ? raw.bets : []
+        };
+      } catch {
+        return { apiKey: '', proxy: '', bankroll: 1000, bets: [] };
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateHeaderAndKpis();
+    }
+
+    function updateHeaderAndKpis() {
+      document.getElementById('apiDot').classList.toggle('ok', Boolean(state.apiKey));
+      document.getElementById('kpiBankroll').textContent = state.bankroll.toFixed(0);
+      const settled = state.bets.filter(b => b.result === 'won' || b.result === 'lost');
+      const wins = settled.filter(b => b.result === 'won').length;
+      const winRate = settled.length ? ((wins / settled.length) * 100).toFixed(1) : '0.0';
+      const pnl = state.bets.reduce((sum, b) => {
+        if (b.result === 'won') return sum + b.stake * (b.odd - 1);
+        if (b.result === 'lost') return sum - b.stake;
+        return sum;
+      }, 0);
+      document.getElementById('kpiWinRate').textContent = winRate + '%';
+      document.getElementById('kpiPnl').textContent = (pnl >= 0 ? '+' : '') + pnl.toFixed(2);
+    }
+
+    function switchTab(name) {
+      ['signal', 'live', 'tracker'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'tracker') renderTracker();
+    }
+
+    function openApiModal() {
+      document.getElementById('apiKeyInput').value = state.apiKey;
+      document.getElementById('proxyInput').value = state.proxy;
+      document.getElementById('bankrollInput').value = state.bankroll;
+      document.getElementById('apiModal').classList.add('open');
+    }
+
+    function closeApiModal() {
+      document.getElementById('apiModal').classList.remove('open');
+    }
+
+    function saveApiSettings() {
+      state.apiKey = document.getElementById('apiKeyInput').value.trim();
+      state.proxy = document.getElementById('proxyInput').value.trim();
+      state.bankroll = Math.max(1, Number(document.getElementById('bankrollInput').value) || 1000);
+      saveState();
+      closeApiModal();
+    }
+
+    function isStrictHtFinished(f) {
+      const status = f?.fixture?.status?.short;
+      const elapsed = Number(f?.fixture?.elapsed ?? -1);
+      const htH = f?.score?.halftime?.home;
+      const htA = f?.score?.halftime?.away;
+      const curH = f?.goals?.home;
+      const curA = f?.goals?.away;
+      const isTargetScore = (htH === 1 && htA === 0) || (htH === 0 && htA === 1);
+      const matchesCurrent = curH === htH && curA === htA;
+      return status === 'HT' && elapsed >= 45 && elapsed <= 55 && isTargetScore && matchesCurrent;
+    }
+
+    function loadDemo() {
+      liveFixtures = DEMO_FIXTURES.slice();
+      document.getElementById('statusMsg').textContent = 'Demo loaded';
+      renderSignal();
+      renderLive();
+    }
+
+    async function fetchLive() {
+      if (!state.apiKey) {
+        openApiModal();
+        return;
+      }
+      const statusEl = document.getElementById('statusMsg');
+      statusEl.textContent = 'Fetching...';
+      const targetUrl = 'https://v3.football.api-sports.io/fixtures?live=all';
+      const url = state.proxy ? state.proxy + encodeURIComponent(targetUrl) : targetUrl;
+      try {
+        const res = await fetch(url, { headers: { 'x-apisports-key': state.apiKey } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        liveFixtures = (data.response || []).map(f => ({ ...f, line: 2.5, underOdd: f.underOdd || '' }));
+        statusEl.textContent = 'Live: ' + liveFixtures.length + ' fixtures';
+        renderSignal();
+        renderLive();
+      } catch (err) {
+        statusEl.textContent = 'Fetch error (check CORS/Proxy/Key)';
+        alert('Fetch failed: ' + err.message);
+      }
+    }
+
+    function renderSignal() {
+      const box = document.getElementById('signalList');
+      const matches = liveFixtures.filter(f => isStrictHtFinished(f) && (f.line ?? 2.5) === 2.5);
+      if (!matches.length) {
+        box.innerHTML = '<div class="muted">No strict HT 1-0 / 0-1 matches right now.</div>';
+        return;
+      }
+      box.innerHTML = matches.map(f => {
+        const h = f.teams.home.name;
+        const a = f.teams.away.name;
+        const ht = `${f.score.halftime.home}-${f.score.halftime.away}`;
+        const odd = f.underOdd || 1.85;
+        return `
+          <div class="match">
+            <div>
+              <strong>${h} vs ${a}</strong>
+              <div class="muted">${f.league?.name || ''} · HT ${ht} (${f.fixture.elapsed}') · Line 2.5</div>
+            </div>
+            <div class="row">
+              <span class="badge ok">UNDER 2.5 @ ${odd}</span>
+              <button type="button" class="primary" onclick='quickTrack(${JSON.stringify(`${h} vs ${a}`)}, ${JSON.stringify(ht)}, ${odd})'>+ Add</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLive() {
+      const box = document.getElementById('liveList');
+      const filter = document.getElementById('liveFilter').value;
+      const q = document.getElementById('liveSearch').value.trim().toLowerCase();
+      const rows = liveFixtures.filter(f => {
+        const st = f.fixture?.status?.short || '';
+        if (filter !== 'all' && st !== filter) return false;
+        const txt = `${f.league?.name || ''} ${f.teams?.home?.name || ''} ${f.teams?.away?.name || ''}`.toLowerCase();
+        return !q || txt.includes(q);
+      });
+      if (!rows.length) {
+        box.innerHTML = '<div class="muted">No matching live fixtures.</div>';
+        return;
+      }
+      box.innerHTML = rows.map(f => {
+        const st = f.fixture?.status?.short || '-';
+        const el = f.fixture?.elapsed ?? '-';
+        const htH = f.score?.halftime?.home ?? '-';
+        const htA = f.score?.halftime?.away ?? '-';
+        const badgeClass = st === 'HT' ? 'ok' : (st === '1H' ? 'warn' : 'bad');
+        return `
+          <div class="match">
+            <div>
+              <strong>${f.teams.home.name} ${f.goals.home} - ${f.goals.away} ${f.teams.away.name}</strong>
+              <div class="muted">${f.league?.name || ''} · HT (${htH}-${htA})</div>
+            </div>
+            <span class="badge ${badgeClass}">${st} ${el}'</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickTrack(match, ht, odd) {
+      const stake = Number((state.bankroll * 0.02).toFixed(2));
+      state.bets.unshift({ id: Date.now(), match, ht, odd: Number(odd) || 1.85, stake, result: 'pending' });
+      saveState();
+      switchTab('tracker');
+    }
+
+    function setStakePct(pct) {
+      document.getElementById('tStake').value = (state.bankroll * pct).toFixed(2);
+    }
+
+    function addBet() {
+      const match = document.getElementById('tMatch').value.trim();
+      const ht = document.getElementById('tHt').value.trim() || '1-0';
+      const odd = Number(document.getElementById('tOdd').value) || 1.85;
+      const stake = Number(document.getElementById('tStake').value) || Number((state.bankroll * 0.02).toFixed(2));
+      if (!match) return;
+      state.bets.unshift({ id: Date.now(), match, ht, odd, stake, result: 'pending' });
+      document.getElementById('tMatch').value = '';
+      saveState();
+      renderTracker();
+    }
+
+    function setResult(id, result) {
+      const b = state.bets.find(x => x.id === id);
+      if (!b) return;
+      b.result = result;
+      saveState();
+      renderTracker();
+    }
+
+    function renderTracker() {
+      const box = document.getElementById('trackerList');
+      if (!state.bets.length) {
+        box.innerHTML = '<div class="muted">No bets logged yet.</div>';
+        return;
+      }
+      box.innerHTML = state.bets.map(b => `
+        <div class="match">
+          <div>
+            <strong>${b.match}</strong>
+            <div class="muted">HT ${b.ht} · U2.5 @ ${b.odd} · Stake ${b.stake} · <strong>${b.result.toUpperCase()}</strong></div>
+          </div>
+          <div class="row">
+            <button type="button" onclick="setResult(${b.id}, 'won')">Won</button>
+            <button type="button" onclick="setResult(${b.id}, 'lost')">Lost</button>
+            <button type="button" onclick="setResult(${b.id}, 'pending')">Reset</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    updateHeaderAndKpis();
+    loadDemo();
+  </script>
+</body>
+</html>
